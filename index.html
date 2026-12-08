@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Al Kifah HQ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#4a3436">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<style id="lk-style">
+*{box-sizing:border-box}body{margin:0;background:#fdfcfb;color:#4a3436;font:16px/1.5 Georgia,'Times New Roman',serif}
+#lk{min-height:100vh;display:grid;place-items:center;padding:24px}
+#lk form{width:100%;max-width:340px;text-align:center}
+#lk h1{font-weight:400;margin:0 0 4px;font-size:28px}#lk p{margin:0 0 18px;color:#6b5a5c;font-size:15px}
+#lk input[type=password]{width:100%;padding:12px 14px;font-size:17px;border:1px solid #cdbfc0;border-radius:8px;background:#fff;color:#4a3436}
+#lk label{display:flex;gap:8px;align-items:center;justify-content:center;margin:12px 0;font-size:14px;color:#6b5a5c}
+#lk button{width:100%;padding:12px;font-size:17px;border:0;border-radius:8px;background:#4a3436;color:#fff;cursor:pointer}
+#lk button:disabled{opacity:.6}#lk #lk-msg{min-height:22px;margin:12px 0 0;font-size:14px;color:#9a3b3b}
+</style>
+</head>
+<body>
+<div id="lk"><form id="lk-form" autocomplete="off">
+<h1>Al Kifah HQ</h1><p>Private. Enter the password to open.</p>
+<input id="lk-pw" type="password" placeholder="Password" autocomplete="current-password" required>
+<label><input id="lk-keep" type="checkbox" checked> Stay unlocked on this device</label>
+<button id="lk-go" type="submit">Unlock</button>
+<p id="lk-msg" role="status"></p>
+</form></div>
+<script>
+(function () {
+  'use strict';
+  var te = new TextEncoder(), td = new TextDecoder(), KEY = null, META = null;
+  var b64 = function (s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); };
+  function idb() { return new Promise(function (res, rej) { var r = indexedDB.open('hq', 1); r.onupgradeneeded = function () { r.result.createObjectStore('k'); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
+  function kv(mode, fn) { return idb().then(function (db) { return new Promise(function (res, rej) { var t = db.transaction('k', mode), q = fn(t.objectStore('k')); t.oncomplete = function () { res(q && q.result); }; t.onerror = function () { rej(t.error); }; }); }); }
+  function getMeta() { if (META) return Promise.resolve(META); return fetch('enc/meta.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('meta'); return r.json(); }).then(function (m) { META = m; return m; }); }
+  function derive(pw) { return getMeta().then(function (m) { return crypto.subtle.importKey('raw', te.encode(pw), 'PBKDF2', false, ['deriveKey']).then(function (base) { return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(m.salt), iterations: m.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); }); }); }
+  function blob(path) { return fetch('enc/' + path + '.bin?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('fetch ' + r.status); return r.arrayBuffer(); }).then(function (b) { return new Uint8Array(b); }); }
+  function bytes(path) { return blob(path).then(function (b) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, KEY, b.slice(12)); }).then(function (p) { return new Uint8Array(p); }); }
+  var MIME = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', txt: 'text/plain', md: 'text/plain', csv: 'text/csv', json: 'application/json', html: 'text/html', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+  window.HQ = {
+    json: function (p) { return bytes(p).then(function (b) { return JSON.parse(td.decode(b)); }); },
+    text: function (p) { return bytes(p).then(function (b) { return td.decode(b); }); },
+    open: function (p, name) {
+      var w = window.open('', '_blank');
+      bytes(p).then(function (b) {
+        var ext = (p.split('.').pop() || '').toLowerCase();
+        var u = URL.createObjectURL(new Blob([b], { type: MIME[ext] || 'application/octet-stream' }));
+        if (w && MIME[ext]) { w.location = u; } else { if (w) w.close(); var a = document.createElement('a'); a.href = u; a.download = name || p.split('/').pop(); document.body.append(a); a.click(); a.remove(); }
+      }).catch(function () { if (w) w.close(); alert('Could not open this file. Check the connection.'); });
+    },
+    lock: function () { kv('readwrite', function (s) { return s.delete('key'); }).then(function () { location.reload(); }); }
+  };
+  function run() {
+    return bytes('app').then(function (b) {
+      var a = JSON.parse(td.decode(b));
+      var st = document.createElement('style'); st.textContent = a.css; document.head.append(st);
+      document.getElementById('lk-style').remove();
+      document.body.innerHTML = a.body;
+      var sc = document.createElement('script'); sc.textContent = a.js; document.body.append(sc);
+    });
+  }
+  var msg = document.getElementById('lk-msg'), go = document.getElementById('lk-go');
+  document.getElementById('lk-form').addEventListener('submit', function (e) {
+    e.preventDefault(); go.disabled = true; msg.textContent = 'Checking...';
+    var pw = document.getElementById('lk-pw').value, keep = document.getElementById('lk-keep').checked;
+    derive(pw).then(function (k) { KEY = k; return run().then(function () { if (keep) kv('readwrite', function (s) { return s.put(k, 'key'); }).catch(function () {}); }); })
+      .catch(function (err) { KEY = null; go.disabled = false; msg.textContent = (err && /^(fetch|meta)|Failed to fetch/.test(String(err.message))) ? 'Could not reach the site. Check the connection.' : 'Wrong password.'; });
+  });
+  kv('readonly', function (s) { return s.get('key'); }).then(function (k) {
+    if (!k) return; KEY = k; document.getElementById('lk').style.visibility = 'hidden';
+    run().catch(function (err) { KEY = null; document.getElementById('lk').style.visibility = 'visible'; if (err && /^fetch|Failed to fetch/.test(String(err.message))) { msg.textContent = 'Could not reach the site. Check the connection.'; } else { kv('readwrite', function (s) { return s.delete('key'); }); msg.textContent = 'Password changed. Enter the new one.'; } });
+  }).catch(function () {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>
