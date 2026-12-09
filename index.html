@@ -43,6 +43,7 @@
   var MIME = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', txt: 'text/plain', md: 'text/plain', csv: 'text/csv', json: 'application/json', html: 'text/html', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
   window.HQ = {
     json: function (p) { return bytes(p).then(function (b) { return JSON.parse(td.decode(b)); }); },
+    bytes: bytes,
     text: function (p) { return bytes(p).then(function (b) { return td.decode(b); }); },
     open: function (p, name) {
       var w = window.open('', '_blank');
