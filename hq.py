@@ -8,6 +8,7 @@ Commands:
   get REMOTE_PATH OUT_FILE             decrypt enc/REMOTE_PATH.bin
   rm REMOTE_PATH                       delete enc/REMOTE_PATH.bin
   app APP_DIR                          re-encrypt the app (style.css, body.html, app.js)
+  putplain REMOTE_PATH LOCAL_FILE      upload an unencrypted public file (shell: index.html, sw.js)
   ls                                   list encrypted paths
 """
 import os, sys, json, base64, urllib.request, urllib.error
@@ -55,6 +56,8 @@ def appblob(k, d):
     a = {'css': open(d + '/style.css').read(), 'body': open(d + '/body.html').read(), 'js': open(d + '/app.js').read()}
     return enc(k, json.dumps(a).encode())
 c = sys.argv[1]
+if c == 'putplain':
+    putfile(sys.argv[2], open(sys.argv[3], 'rb').read()); sys.exit(0)
 if c == 'placeholder':
     sh = dict(walk(sys.argv[2])); sh['index.html'] = sh.pop('placeholder.html'); orphan(sh)
 elif c == 'publish':
